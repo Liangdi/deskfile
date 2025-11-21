@@ -2,10 +2,11 @@
 name = "deskfile"
 version = "0.1.0"
 edition = "2024"
-authors = ["Deskfile Contributors"]
+authors = ["Liangdi <wu@liangdi.me>"]
 description = "A CLI tool for generating freedesktop.org compliant .desktop files"
 license = "MIT"
-repository = "https://github.com/yourusername/deskfile"
+keywords = ["cli","freedesktop"]
+repository = "https://github.com/Liangdi/deskfile"
 
 [dependencies]
 clap = { version = "4.5.53", features = ["derive"] }
@@ -15,3 +16,12 @@ anyhow = "1.0.93"
 thiserror = "2.0.3"
 serde = { version = "1.0.215", features = ["derive"] }
 clap_complete = "4.5.61"
+
+
+[profile.release]
+strip = true  
+opt-level = "z"  
+lto = true
+codegen-units = 1
+panic = "abort"
+
