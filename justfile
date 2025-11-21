@@ -9,6 +9,9 @@ build:
 release:
     cargo build --release
 
+install:
+    cargo install --path ./
+
 
 release-patch:
     cargo release patch --no-publish --execute

@@ -1,4 +1,7 @@
-use clap::{Parser, Subcommand};
+use anyhow::Result;
+use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
+use clap_complete::{generate, Shell};
+use std::io;
 use std::path::PathBuf;
 
 #[derive(Parser)]
@@ -8,6 +11,27 @@ use std::path::PathBuf;
 pub struct Cli {
     #[command(subcommand)]
     pub command: Commands,
+}
+
+#[derive(ValueEnum, Clone, Debug)]
+pub enum ShellType {
+    Bash,
+    Elvish,
+    Fish,
+    PowerShell,
+    Zsh,
+}
+
+impl From<ShellType> for Shell {
+    fn from(shell: ShellType) -> Self {
+        match shell {
+            ShellType::Bash => Shell::Bash,
+            ShellType::Elvish => Shell::Elvish,
+            ShellType::Fish => Shell::Fish,
+            ShellType::PowerShell => Shell::PowerShell,
+            ShellType::Zsh => Shell::Zsh,
+        }
+    }
 }
 
 #[derive(Subcommand)]
@@ -77,15 +101,31 @@ pub enum Commands {
         #[arg(short, long)]
         file: PathBuf,
     },
+    
+    /// Generate shell completion scripts
+    Completion {
+        /// Shell type to generate completion for
+        #[arg(short, long, value_enum)]
+        shell: ShellType,
+    },
 }
 
 impl Commands {
+    pub fn generate_completion(shell: ShellType) -> Result<()> {
+        let mut cmd = Cli::command();
+        let name = cmd.get_name().to_string();
+        let shell_type: Shell = shell.into();
+        
+        generate(shell_type, &mut cmd, name, &mut io::stdout());
+        Ok(())
+    }
     pub fn get_output_path(&self, name: &str) -> PathBuf {
         match self {
             Commands::Create { output, .. } => {
                 output.clone().unwrap_or_else(|| PathBuf::from(format!("{}.desktop", name)))
             }
             Commands::Validate { .. } => PathBuf::new(),
+            Commands::Completion { .. } => PathBuf::new(),
         }
     }
 }

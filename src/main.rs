@@ -58,6 +58,9 @@ fn main() -> Result<()> {
         Commands::Validate { file } => {
             handle_validate_command(file)?;
         }
+        Commands::Completion { shell } => {
+            handle_completion_command(shell)?;
+        }
     }
 
     Ok(())
@@ -199,4 +202,13 @@ fn handle_validate_command(file: std::path::PathBuf) -> Result<()> {
             Err(anyhow::anyhow!(e))
         }
     }
+}
+
+fn handle_completion_command(shell: cli::ShellType) -> Result<()> {
+    info!("Generating completion script for shell: {:?}", shell);
+    
+    // 使用 cli 模块中的 generate_completion 函数
+    cli::Commands::generate_completion(shell)?;
+    
+    Ok(())
 }
