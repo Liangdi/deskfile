@@ -1,6 +1,6 @@
 [package]
 name = "deskfile"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 authors = ["Liangdi <wu@liangdi.me>"]
 description = "A CLI tool for generating freedesktop.org compliant .desktop files"
