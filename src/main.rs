@@ -8,8 +8,9 @@ use anyhow::Result;
 use clap::Parser;
 use cli::{Cli, Commands};
 use generator::{DesktopFile, DesktopFileGenerator};
-use tracing::{error, info};
+use tracing::{debug, error, info};
 use validator::DesktopFileValidator;
+use std::process::Command;
 
 fn main() -> Result<()> {
     // Initialize tracing
@@ -32,6 +33,8 @@ fn main() -> Result<()> {
             terminal,
             startup_notify,
             output,
+            install,
+            force,
             validate,
             custom_fields,
         } => {
@@ -46,6 +49,8 @@ fn main() -> Result<()> {
                 terminal,
                 startup_notify,
                 output,
+                install,
+                force,
                 validate,
                 custom_fields,
             )?;
@@ -69,6 +74,8 @@ fn handle_create_command(
     terminal: bool,
     startup_notify: bool,
     output: Option<std::path::PathBuf>,
+    install: bool,
+    force: bool,
     validate: bool,
     custom_fields: Vec<String>,
 ) -> Result<()> {
@@ -112,12 +119,36 @@ fn handle_create_command(
         desktop_file = desktop_file.with_custom_field(key, value);
     }
 
-    // Determine output path
-    let output_path = output.unwrap_or_else(|| std::path::PathBuf::from(format!("{}.desktop", name)));
-
-    // Generate the file
-    let generator = DesktopFileGenerator::new();
-    generator.generate(&desktop_file, &output_path)?;
+    // Determine output path and handle installation
+    let output_path = if install {
+        // 安装到系统目录
+        info!("Installing .desktop file to system directory");
+        let installed_path = if force {
+            utils::force_install_desktop_file(&desktop_file, &name)?
+        } else {
+            utils::install_desktop_file(&desktop_file, &name)?
+        };
+        
+        info!("Successfully installed .desktop file to system directory");
+        println!("✅ Installed .desktop file to system: {}", installed_path.display());
+        
+        // 更新桌面数据库（如果可用）
+        update_desktop_database(&installed_path)?;
+        
+        installed_path
+    } else {
+        // 普通输出到指定路径或当前目录
+        let path = output.unwrap_or_else(|| std::path::PathBuf::from(format!("{}.desktop", name)));
+        
+        // Generate the file
+        let generator = DesktopFileGenerator::new();
+        generator.generate(&desktop_file, &path)?;
+        
+        info!("Successfully created .desktop file at: {:?}", path);
+        println!("✅ Created .desktop file: {}", path.display());
+        
+        path
+    };
 
     // Validate if requested
     if validate {
@@ -126,9 +157,29 @@ fn handle_create_command(
         info!("Validation passed");
     }
 
-    info!("Successfully created .desktop file at: {:?}", output_path);
-    println!("✅ Created .desktop file: {}", output_path.display());
+    Ok(())
+}
 
+/// 更新桌面数据库（如果系统支持）
+fn update_desktop_database(installed_path: &std::path::Path) -> Result<()> {
+    // 尝试更新桌面数据库
+    let dir = installed_path.parent().unwrap_or(installed_path);
+    
+    // 尝试使用 update-desktop-database
+    match Command::new("update-desktop-database").arg(dir).output() {
+        Ok(output) if output.status.success() => {
+            info!("Updated desktop database successfully");
+        }
+        Ok(_) => {
+            // update-desktop-database 存在但执行失败，可能是权限问题
+            debug!("update-desktop-database failed, may need sudo");
+        }
+        Err(_) => {
+            // update-desktop-database 不存在，这是正常的
+            debug!("update-desktop-database not available");
+        }
+    }
+    
     Ok(())
 }
 

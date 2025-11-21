@@ -54,6 +54,14 @@ pub enum Commands {
         #[arg(short, long)]
         output: Option<PathBuf>,
         
+        /// Install to system application directory (optional)
+        #[arg(long)]
+        install: bool,
+        
+        /// Force overwrite existing file (optional, used with --install)
+        #[arg(long)]
+        force: bool,
+        
         /// Validate the generated file (optional)
         #[arg(long)]
         validate: bool,

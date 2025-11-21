@@ -39,6 +39,8 @@ deskfile create [OPTIONS] --name <NAME> --exec <EXEC> --icon <ICON>
 - `--terminal, -T`: 是否在终端中运行（可选，默认: false）
 - `--startup-notify`: 是否显示启动通知（可选，默认: true）
 - `--output, -o`: 输出文件路径（可选，默认: ./<name>.desktop）
+- `--install`: 安装到系统应用目录（可选）
+- `--force`: 强制覆盖已存在文件（可选，与 --install 配合使用）
 - `--validate`: 生成后验证文件（可选）
 
 #### 示例用法
@@ -57,6 +59,12 @@ deskfile create -n "Terminal App" -e "/usr/bin/termapp" -i "terminal" \
 # 指定输出路径并验证
 deskfile create -n "MyApp" -e "/usr/bin/myapp" -i "myapp" \
   -o "~/Desktop/myapp.desktop" --validate
+
+# 安装到系统应用目录
+deskfile create -n "MyApp" -e "/usr/bin/myapp" -i "myapp" --install
+
+# 强制安装到系统应用目录（覆盖已存在文件）
+deskfile create -n "MyApp" -e "/usr/bin/myapp" -i "myapp" --install --force
 ```
 
 ## 技术需求
@@ -120,6 +128,26 @@ src/
 - 支持 Cargo 安装
 - 提供预编译二进制文件
 - 支持包管理器安装（未来）
+
+## 系统安装功能
+
+### 安装目录选择
+工具会自动检测并选择最合适的系统应用目录：
+
+1. **用户目录**（优先，无需特殊权限）：
+   - `~/.local/share/applications/`
+
+2. **系统目录**（需要root权限）：
+   - `/usr/share/applications/`
+   - `/usr/local/share/applications/`
+
+### 权限管理
+- 自动检测目录写入权限
+- 优先选择用户可写的目录
+- 提供清晰的权限错误提示
+
+### 桌面数据库更新
+安装完成后自动调用 `update-desktop-database` 更新系统桌面数据库，确保新安装的应用程序能立即在桌面环境中显示。
 
 ## 未来扩展
 - 配置文件支持

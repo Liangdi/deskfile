@@ -1,5 +1,7 @@
 use crate::error::{DeskfileError, Result};
 use std::collections::HashMap;
+use std::fs;
+use std::path::Path;
 
 pub fn parse_custom_fields(fields: &[String]) -> Result<HashMap<String, String>> {
     let mut custom_fields = HashMap::new();
@@ -73,6 +75,160 @@ pub fn validate_icon_path(path: &str) -> Result<()> {
     }
     
     Ok(())
+}
+
+/// 获取可用的系统应用目录列表
+pub fn get_system_application_directories() -> Vec<std::path::PathBuf> {
+    let mut directories = Vec::new();
+    
+    // 系统级目录（需要root权限）
+    directories.push(std::path::PathBuf::from("/usr/share/applications"));
+    directories.push(std::path::PathBuf::from("/usr/local/share/applications"));
+    
+    // 用户级目录（不需要特殊权限）
+    if let Ok(home) = std::env::var("HOME") {
+        directories.push(std::path::PathBuf::from(format!("{}/.local/share/applications", home)));
+    }
+    
+    directories
+}
+
+/// 检查目录是否存在且有写入权限
+pub fn check_directory_writable(path: &Path) -> Result<bool> {
+    if !path.exists() {
+        // 如果目录不存在，检查是否可以创建
+        if let Some(parent) = path.parent() {
+            if !parent.exists() {
+                return Ok(false);
+            }
+            // 尝试创建测试文件来检查写入权限
+            return check_write_permission(parent);
+        }
+        return Ok(false);
+    }
+    
+    // 目录存在，检查是否可写
+    check_write_permission(path)
+}
+
+/// 通过尝试创建临时文件来检查目录写入权限
+fn check_write_permission(dir: &Path) -> Result<bool> {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    
+    let test_file = dir.join(format!(".deskfile_test_{}", timestamp));
+    
+    // 尝试创建临时文件
+    match fs::write(&test_file, "test") {
+        Ok(_) => {
+            // 成功创建，删除测试文件
+            let _ = fs::remove_file(&test_file);
+            Ok(true)
+        }
+        Err(_) => Ok(false),
+    }
+}
+
+/// 选择最佳的安装目录
+pub fn select_install_directory() -> Result<std::path::PathBuf> {
+    let directories = get_system_application_directories();
+    
+    // 优先选择用户目录，因为不需要特殊权限
+    for dir in &directories {
+        if dir.to_string_lossy().contains(".local") {
+            if let Ok(true) = check_directory_writable(dir) {
+                return Ok(dir.clone());
+            }
+        }
+    }
+    
+    // 其次选择系统目录
+    for dir in &directories {
+        if dir.to_string_lossy().contains(".local") {
+            continue; // 跳过用户目录，已经检查过
+        }
+        
+        if let Ok(true) = check_directory_writable(dir) {
+            return Ok(dir.clone());
+        }
+    }
+    
+    // 如果都不行，创建用户目录
+    if let Ok(home) = std::env::var("HOME") {
+        let user_dir = std::path::PathBuf::from(format!("{}/.local/share/applications", home));
+        if let Err(e) = fs::create_dir_all(&user_dir) {
+            return Err(DeskfileError::IoError(e));
+        }
+        return Ok(user_dir);
+    }
+    
+    Err(DeskfileError::SystemDirectoryNotFound(
+        "No suitable application directory found".to_string()
+    ))
+}
+
+/// 安装 .desktop 文件到系统目录
+pub fn install_desktop_file(desktop_file: &crate::generator::DesktopFile, app_name: &str) -> Result<std::path::PathBuf> {
+    let install_dir = select_install_directory()?;
+    let file_path = install_dir.join(format!("{}.desktop", app_name));
+    
+    // 确保目录存在
+    if !install_dir.exists() {
+        fs::create_dir_all(&install_dir).map_err(|e| DeskfileError::IoError(e))?;
+    }
+    
+    // 检查文件是否已存在
+    if file_path.exists() {
+        tracing::warn!("Desktop file already exists at: {:?}", file_path);
+        return Err(DeskfileError::InvalidPath(
+            format!("Desktop file already exists: {}", file_path.display())
+        ));
+    }
+    
+    // 检查是否有写入权限
+    if !check_directory_writable(&install_dir)? {
+        return Err(DeskfileError::PermissionDenied(
+            format!("No write permission for directory: {}", install_dir.display())
+        ));
+    }
+    
+    desktop_file.save_to_file(&file_path)?;
+    
+    tracing::info!("Successfully installed desktop file to: {:?}", file_path);
+    Ok(file_path)
+}
+
+/// 强制安装 .desktop 文件（允许覆盖）
+pub fn force_install_desktop_file(desktop_file: &crate::generator::DesktopFile, app_name: &str) -> Result<std::path::PathBuf> {
+    let install_dir = select_install_directory()?;
+    let file_path = install_dir.join(format!("{}.desktop", app_name));
+    
+    // 确保目录存在
+    if !install_dir.exists() {
+        fs::create_dir_all(&install_dir).map_err(|e| DeskfileError::IoError(e))?;
+    }
+    
+    // 检查是否有写入权限
+    if !check_directory_writable(&install_dir)? {
+        return Err(DeskfileError::PermissionDenied(
+            format!("No write permission for directory: {}", install_dir.display())
+        ));
+    }
+    
+    // 如果文件已存在，删除它
+    if file_path.exists() {
+        tracing::warn!("Overwriting existing desktop file at: {:?}", file_path);
+        fs::remove_file(&file_path).map_err(|e| DeskfileError::IoError(e))?;
+    }
+    
+    desktop_file.save_to_file(&file_path)?;
+    
+    tracing::info!("Successfully force installed desktop file to: {:?}", file_path);
+    Ok(file_path)
 }
 
 #[cfg(test)]

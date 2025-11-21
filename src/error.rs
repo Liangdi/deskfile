@@ -22,6 +22,12 @@ pub enum DeskfileError {
     
     #[error("Custom field error: {0}")]
     CustomFieldError(String),
+    
+    #[error("Permission denied: {0}")]
+    PermissionDenied(String),
+    
+    #[error("System directory not found: {0}")]
+    SystemDirectoryNotFound(String),
 }
 
 pub type Result<T> = std::result::Result<T, DeskfileError>;
