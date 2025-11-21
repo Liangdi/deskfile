@@ -99,8 +99,15 @@ fn handle_create_command(
     utils::validate_executable_path(&exec)?;
     utils::validate_icon_path(&icon)?;
 
+    // Process exec and icon paths - convert relative paths to absolute paths
+    let processed_exec = utils::process_exec_path(&exec)?;
+    let processed_icon = utils::process_icon_path(&icon)?;
+
+    tracing::info!("Original exec path: {}, processed exec path: {}", exec, processed_exec);
+    tracing::info!("Original icon path: {}, processed icon path: {}", icon, processed_icon);
+
     // Create desktop file
-    let mut desktop_file = DesktopFile::new(name.clone(), exec, icon)
+    let mut desktop_file = DesktopFile::new(name.clone(), processed_exec, processed_icon)
         .with_type(type_)
         .with_terminal(terminal)
         .with_startup_notify(startup_notify);

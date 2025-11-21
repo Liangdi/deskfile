@@ -108,7 +108,6 @@ impl DesktopFile {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
 
     #[test]
     fn test_desktop_file_creation() {

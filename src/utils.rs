@@ -1,7 +1,7 @@
 use crate::error::{DeskfileError, Result};
 use std::collections::HashMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub fn parse_custom_fields(fields: &[String]) -> Result<HashMap<String, String>> {
     let mut custom_fields = HashMap::new();
@@ -75,6 +75,77 @@ pub fn validate_icon_path(path: &str) -> Result<()> {
     }
     
     Ok(())
+}
+
+/// 将相对路径转换为绝对路径
+/// 如果路径已经是绝对路径，则返回原路径
+/// 如果路径是相对路径，则将其转换为相对于当前工作目录的绝对路径
+pub fn resolve_to_absolute_path(path: &str) -> Result<String> {
+    let path = path.trim();
+    
+    if path.is_empty() {
+        return Err(DeskfileError::InvalidFieldValue("Path cannot be empty".to_string()));
+    }
+    
+    let path_buf = PathBuf::from(path);
+    
+    // 如果已经是绝对路径，直接返回
+    if path_buf.is_absolute() {
+        return Ok(path.to_string());
+    }
+    
+    // 对于相对路径，转换为绝对路径
+    match std::env::current_dir() {
+        Ok(current_dir) => {
+            let absolute_path = current_dir.join(path_buf);
+            match absolute_path.canonicalize() {
+                Ok(canonical_path) => {
+                    let path_str = canonical_path.to_string_lossy().to_string();
+                    tracing::info!("Converted relative path '{}' to absolute path '{}'", path, path_str);
+                    Ok(path_str)
+                }
+                Err(e) => {
+                    tracing::warn!("Failed to canonicalize path '{}': {}", absolute_path.display(), e);
+                    // 如果无法规范化，至少返回拼接后的路径
+                    Ok(absolute_path.to_string_lossy().to_string())
+                }
+            }
+        }
+        Err(e) => {
+            tracing::error!("Failed to get current working directory: {}", e);
+            Err(DeskfileError::IoError(e))
+        }
+    }
+}
+
+/// 处理 exec 路径，将其转换为绝对路径（如果需要）
+pub fn process_exec_path(exec_path: &str) -> Result<String> {
+    // 首先验证路径
+    validate_executable_path(exec_path)?;
+    
+    // 如果是简单的命令（不包含路径分隔符），保持原样
+    if !exec_path.contains('/') && !exec_path.contains('\\') {
+        tracing::debug!("Exec path '{}' appears to be a command name, keeping as is", exec_path);
+        return Ok(exec_path.to_string());
+    }
+    
+    // 否则转换为绝对路径
+    resolve_to_absolute_path(exec_path)
+}
+
+/// 处理 icon 路径，将其转换为绝对路径（如果需要）
+pub fn process_icon_path(icon_path: &str) -> Result<String> {
+    // 首先验证路径
+    validate_icon_path(icon_path)?;
+    
+    // 如果是图标名称（不包含路径分隔符），保持原样
+    if !icon_path.contains('/') && !icon_path.contains('\\') {
+        tracing::debug!("Icon path '{}' appears to be an icon name, keeping as is", icon_path);
+        return Ok(icon_path.to_string());
+    }
+    
+    // 否则转换为绝对路径
+    resolve_to_absolute_path(icon_path)
 }
 
 /// 获取可用的系统应用目录列表
@@ -265,5 +336,55 @@ mod tests {
         let fields = vec!["InvalidField".to_string()];
         let result = parse_custom_fields(&fields);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_resolve_to_absolute_path() {
+        // 测试绝对路径保持不变
+        let absolute_path = "/usr/bin/test";
+        let result = resolve_to_absolute_path(absolute_path).unwrap();
+        assert_eq!(result, absolute_path);
+
+        // 测试相对路径转换为绝对路径
+        let relative_path = "./test";
+        let result = resolve_to_absolute_path(relative_path).unwrap();
+        assert!(result.contains("test"));
+        assert!(PathBuf::from(&result).is_absolute());
+    }
+
+    #[test]
+    fn test_process_exec_path() {
+        // 测试命令名称保持不变
+        let cmd = "firefox";
+        let result = process_exec_path(cmd).unwrap();
+        assert_eq!(result, cmd);
+
+        // 测试相对路径转换为绝对路径
+        let relative_path = "./myapp";
+        let result = process_exec_path(relative_path).unwrap();
+        assert!(PathBuf::from(&result).is_absolute());
+
+        // 测试绝对路径保持不变
+        let absolute_path = "/usr/bin/myapp";
+        let result = process_exec_path(absolute_path).unwrap();
+        assert_eq!(result, absolute_path);
+    }
+
+    #[test]
+    fn test_process_icon_path() {
+        // 测试图标名称保持不变
+        let icon_name = "firefox";
+        let result = process_icon_path(icon_name).unwrap();
+        assert_eq!(result, icon_name);
+
+        // 测试相对路径转换为绝对路径
+        let relative_path = "./icon.png";
+        let result = process_icon_path(relative_path).unwrap();
+        assert!(PathBuf::from(&result).is_absolute());
+
+        // 测试绝对路径保持不变
+        let absolute_path = "/usr/share/icons/icon.png";
+        let result = process_icon_path(absolute_path).unwrap();
+        assert_eq!(result, absolute_path);
     }
 }
