@@ -79,12 +79,21 @@ where
                 }
                 AppState::Form => {
                     match key.code {
-                        KeyCode::Esc => app.return_to_main_menu(),
+                        KeyCode::Esc => {
+                            app.clear_error();
+                            app.return_to_main_menu();
+                        }
                         KeyCode::Tab => app.form_next_field(),
                         KeyCode::BackTab => app.form_previous_field(),
-                        KeyCode::Enter => app.handle_form_action()?,
+                        KeyCode::Enter => {
+                            if let Err(e) = app.handle_form_action() {
+                                app.set_error(format!("操作失败: {}", e));
+                            }
+                        }
                         KeyCode::Char('s') if key.modifiers.contains(event::KeyModifiers::CONTROL) => {
-                            app.save_desktop_file()?;
+                            if let Err(e) = app.save_desktop_file() {
+                                app.set_error(format!("保存失败: {}", e));
+                            }
                         }
                         KeyCode::F(1) => app.show_help(),
                         _ => app.handle_form_input(key.code),
@@ -92,29 +101,72 @@ where
                 }
                 AppState::Advanced => {
                     match key.code {
-                        KeyCode::Esc => app.return_to_form(),
+                        KeyCode::Esc => {
+                            app.clear_error();
+                            app.return_to_form();
+                        }
                         KeyCode::Tab => app.advanced_next_field(),
                         KeyCode::BackTab => app.advanced_previous_field(),
-                        KeyCode::Enter => app.handle_advanced_action()?,
+                        KeyCode::Enter => {
+                            if let Err(e) = app.handle_advanced_action() {
+                                app.set_error(format!("操作失败: {}", e));
+                            }
+                        }
                         KeyCode::Char('s') if key.modifiers.contains(event::KeyModifiers::CONTROL) => {
-                            app.save_desktop_file()?;
+                            if let Err(e) = app.save_desktop_file() {
+                                app.set_error(format!("保存失败: {}", e));
+                            }
                         }
                         _ => app.handle_advanced_input(key.code),
                     }
                 }
                 AppState::Preview => {
                     match key.code {
-                        KeyCode::Esc => app.return_to_form(),
-                        KeyCode::Char('s') if key.modifiers.contains(event::KeyModifiers::CONTROL) => {
-                            app.save_desktop_file()?;
+                        KeyCode::Esc => {
+                            app.clear_error();
+                            app.return_to_form();
                         }
-                        KeyCode::Enter => app.confirm_save()?,
+                        KeyCode::Char('s') if key.modifiers.contains(event::KeyModifiers::CONTROL) => {
+                            if let Err(e) = app.save_desktop_file() {
+                                app.set_error(format!("保存失败: {}", e));
+                            }
+                        }
+                        KeyCode::Enter => {
+                            if let Err(e) = app.confirm_save() {
+                                app.set_error(format!("确认保存失败: {}", e));
+                            }
+                        }
                         _ => {}
                     }
                 }
                 AppState::Help => {
                     match key.code {
                         KeyCode::Esc | KeyCode::Char('q') => app.close_help(),
+                        _ => {}
+                    }
+                }
+                AppState::FileBrowser => {
+                    match key.code {
+                        KeyCode::Esc => {
+                            app.close_file_browser();
+                        }
+                        KeyCode::Up => {
+                            if let Some(ref mut file_browser) = app.file_browser {
+                                file_browser.navigate_up();
+                            }
+                        }
+                        KeyCode::Down => {
+                            if let Some(ref mut file_browser) = app.file_browser {
+                                file_browser.navigate_down();
+                            }
+                        }
+                        KeyCode::Enter => {
+                            if let Some(ref mut file_browser) = app.file_browser {
+                                if let Some(selected_path) = file_browser.enter_selected() {
+                                    app.handle_file_selection(selected_path);
+                                }
+                            }
+                        }
                         _ => {}
                     }
                 }

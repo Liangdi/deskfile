@@ -8,6 +8,7 @@ use ratatui::{
 use std::path::{Path, PathBuf};
 use std::fs;
 
+#[derive(Debug, Clone)]
 pub struct FileBrowser {
     pub current_path: PathBuf,
     pub selected_index: usize,
@@ -27,8 +28,17 @@ pub struct FileEntry {
 impl FileEntry {
     pub fn from_path(path: &Path) -> Option<Self> {
         let metadata = fs::metadata(path).ok()?;
-        let name = path.file_name()?.to_string_lossy().to_string();
         let is_dir = metadata.is_dir();
+        
+        // 处理特殊路径情况
+        let name = if path == Path::new(".") {
+            ".".to_string()
+        } else if path == Path::new("..") {
+            "..".to_string()
+        } else {
+            path.file_name()?.to_string_lossy().to_string()
+        };
+        
         let is_executable = !is_dir && is_executable_file(&name);
         let is_image = !is_dir && is_image_file(&name);
 

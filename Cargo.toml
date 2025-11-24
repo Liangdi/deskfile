@@ -8,6 +8,14 @@ license = "MIT"
 keywords = ["cli","freedesktop"]
 repository = "https://github.com/Liangdi/deskfile"
 
+[lib]
+name = "deskfile"
+path = "src/lib.rs"
+
+[[bin]]
+name = "deskfile"
+path = "src/main.rs"
+
 [dependencies]
 clap = { version = "4.5.53", features = ["derive"] }
 tracing = "0.1.41"

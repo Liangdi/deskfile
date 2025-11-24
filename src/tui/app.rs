@@ -2,6 +2,7 @@ use anyhow::Result;
 use crate::generator::{DesktopFile, DesktopFileGenerator};
 use crate::validator::DesktopFileValidator;
 use crate::utils;
+use crate::tui::components::FileBrowser;
 use std::path::PathBuf;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -11,6 +12,7 @@ pub enum AppState {
     Advanced,
     Preview,
     Help,
+    FileBrowser,
 }
 
 #[derive(Debug, Clone)]
@@ -23,6 +25,17 @@ pub struct App {
     pub output_path: Option<PathBuf>,
     pub show_help: bool,
     pub saved: bool,
+    pub error_message: Option<String>,
+    pub show_error: bool,
+    pub file_browser: Option<FileBrowser>,
+    pub file_browser_target: FileBrowserTarget,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum FileBrowserTarget {
+    Executable,
+    Icon,
+    WorkingDir,
 }
 
 impl App {
@@ -40,6 +53,10 @@ impl App {
             output_path: None,
             show_help: false,
             saved: false,
+            error_message: None,
+            show_error: false,
+            file_browser: None,
+            file_browser_target: FileBrowserTarget::Executable,
         }
     }
 
@@ -59,6 +76,11 @@ impl App {
             }
             AppState::Help => {
                 crate::tui::main_menu::draw_help(frame);
+            }
+            AppState::FileBrowser => {
+                if let Some(ref file_browser) = self.file_browser {
+                    file_browser.render(frame, frame.area());
+                }
             }
         }
     }
@@ -200,13 +222,11 @@ impl App {
         match self.form_field_index {
             1 => {
                 // 可执行文件路径，打开文件浏览器
-                // TODO: 实现文件浏览器
-                tracing::info!("文件浏览器功能待实现");
+                self.open_file_browser(FileBrowserTarget::Executable);
             }
             2 => {
                 // 图标文件路径，打开文件浏览器
-                // TODO: 实现文件浏览器
-                tracing::info!("文件浏览器功能待实现");
+                self.open_file_browser(FileBrowserTarget::Icon);
             }
             _ => {
                 // 跳转到高级选项
@@ -361,17 +381,43 @@ impl App {
 
     // 预览相关方法
     pub fn save_desktop_file(&mut self) -> Result<()> {
+        // 清除之前的错误状态
+        self.clear_error();
+        
         // 验证必填字段
         let validator = DesktopFileValidator::new();
-        validator.validate_generated_content(
+        if let Err(e) = validator.validate_generated_content(
             &self.desktop_file.name,
             &self.desktop_file.exec,
             &self.desktop_file.icon,
-        )?;
+        ) {
+            // 在TUI中显示错误而不是退出程序
+            self.set_error(format!("验证失败: {}", e));
+            return Ok(()); // 返回Ok以避免程序退出
+        }
+
+        // 验证类型字段
+        if self.desktop_file.type_.trim().is_empty() {
+            self.set_error("应用程序类型不能为空".to_string());
+            return Ok(());
+        }
 
         // 处理路径
-        let processed_exec = utils::process_exec_path(&self.desktop_file.exec)?;
-        let processed_icon = utils::process_icon_path(&self.desktop_file.icon)?;
+        let processed_exec = match utils::process_exec_path(&self.desktop_file.exec) {
+            Ok(path) => path,
+            Err(e) => {
+                self.set_error(format!("可执行文件路径处理失败: {}", e));
+                return Ok(());
+            }
+        };
+        
+        let processed_icon = match utils::process_icon_path(&self.desktop_file.icon) {
+            Ok(path) => path,
+            Err(e) => {
+                self.set_error(format!("图标文件路径处理失败: {}", e));
+                return Ok(());
+            }
+        };
 
         // 创建新的 desktop file
         let mut desktop_file = DesktopFile::new(
@@ -407,9 +453,13 @@ impl App {
 
         // 生成文件
         let generator = DesktopFileGenerator::new();
-        generator.generate(&desktop_file, &output_path)?;
+        if let Err(e) = generator.generate(&desktop_file, &output_path) {
+            self.set_error(format!("文件生成失败: {}", e));
+            return Ok(());
+        }
 
         self.saved = true;
+        self.clear_error(); // 清除错误状态
         tracing::info!("Successfully saved desktop file to: {:?}", output_path);
         Ok(())
     }
@@ -441,5 +491,94 @@ impl App {
     pub fn close_help(&mut self) {
         self.show_help = false;
         self.current_screen = AppState::MainMenu;
+    }
+
+    // 错误处理相关方法
+    pub fn set_error(&mut self, message: String) {
+        self.error_message = Some(message);
+        self.show_error = true;
+        tracing::warn!("设置错误状态: {}", self.error_message.as_ref().unwrap());
+    }
+
+    pub fn clear_error(&mut self) {
+        self.error_message = None;
+        self.show_error = false;
+    }
+
+    pub fn has_error(&self) -> bool {
+        self.show_error
+    }
+
+    pub fn get_error_message(&self) -> Option<&String> {
+        self.error_message.as_ref()
+    }
+
+    // 文件浏览器相关方法
+    pub fn open_file_browser(&mut self, target: FileBrowserTarget) {
+        let start_path = match target {
+            FileBrowserTarget::Executable => {
+                // 从当前执行路径开始，或者使用已有的路径
+                if !self.desktop_file.exec.is_empty() {
+                    if let Some(parent) = std::path::Path::new(&self.desktop_file.exec).parent() {
+                        parent.to_path_buf()
+                    } else {
+                        std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"))
+                    }
+                } else {
+                    std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"))
+                }
+            }
+            FileBrowserTarget::Icon => {
+                // 从当前图标路径开始，或者使用已有的路径
+                if !self.desktop_file.icon.is_empty() {
+                    if let Some(parent) = std::path::Path::new(&self.desktop_file.icon).parent() {
+                        parent.to_path_buf()
+                    } else {
+                        std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"))
+                    }
+                } else {
+                    std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"))
+                }
+            }
+            FileBrowserTarget::WorkingDir => {
+                // 从当前工作目录开始
+                std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"))
+            }
+        };
+
+        self.file_browser = Some(FileBrowser::new(start_path));
+        self.file_browser_target = target;
+        self.current_screen = AppState::FileBrowser;
+    }
+
+    pub fn close_file_browser(&mut self) {
+        self.file_browser = None;
+        // 根据之前的文件浏览器目标返回到相应的界面
+        match self.file_browser_target {
+            FileBrowserTarget::Executable | FileBrowserTarget::Icon => {
+                self.current_screen = AppState::Form;
+            }
+            FileBrowserTarget::WorkingDir => {
+                self.current_screen = AppState::Advanced;
+            }
+        }
+    }
+
+    pub fn handle_file_selection(&mut self, selected_path: PathBuf) {
+        let path_str = selected_path.to_string_lossy().to_string();
+        
+        match self.file_browser_target {
+            FileBrowserTarget::Executable => {
+                self.desktop_file.exec = path_str;
+            }
+            FileBrowserTarget::Icon => {
+                self.desktop_file.icon = path_str;
+            }
+            FileBrowserTarget::WorkingDir => {
+                self.desktop_file.custom_fields.insert("Path".to_string(), path_str);
+            }
+        }
+        
+        self.close_file_browser();
     }
 }

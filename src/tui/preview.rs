@@ -9,15 +9,22 @@ use ratatui::{
 use super::app::App;
 
 pub fn draw_preview(frame: &mut Frame, app: &mut App) {
+    let mut constraints = vec![
+        Constraint::Length(3),    // 标题
+        Constraint::Min(0),       // 预览内容
+        Constraint::Length(6),    // 保存路径信息
+        Constraint::Length(3),    // 按钮区域
+    ];
+
+    // 如果有错误信息，添加错误显示区域
+    if app.has_error() {
+        constraints.insert(2, Constraint::Length(3)); // 在预览内容和路径信息之间插入错误显示
+    }
+
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .margin(1)
-        .constraints([
-            Constraint::Length(3),
-            Constraint::Min(0),
-            Constraint::Length(6),
-            Constraint::Length(3),
-        ])
+        .constraints(constraints)
         .split(frame.size());
 
     // 标题
@@ -28,7 +35,15 @@ pub fn draw_preview(frame: &mut Frame, app: &mut App) {
     frame.render_widget(title, chunks[0]);
 
     // 预览内容
-    draw_preview_content(frame, app, chunks[1]);
+    let preview_chunk_index = 1;
+    draw_preview_content(frame, app, chunks[preview_chunk_index]);
+
+    // 错误信息显示
+    let mut current_index = 2;
+    if app.has_error() {
+        draw_error_message(frame, app, chunks[current_index]);
+        current_index += 1;
+    }
 
     // 保存路径信息
     let output_path = app.output_path.as_ref()
@@ -38,10 +53,10 @@ pub fn draw_preview(frame: &mut Frame, app: &mut App) {
     let path_info = Paragraph::new(format!("保存路径: {}", output_path))
         .style(Style::default().fg(Color::Yellow))
         .alignment(Alignment::Center);
-    frame.render_widget(path_info, chunks[2]);
+    frame.render_widget(path_info, chunks[current_index]);
 
     // 按钮区域
-    draw_preview_buttons(frame, app, chunks[3]);
+    draw_preview_buttons(frame, app, chunks[current_index + 1]);
 }
 
 fn draw_preview_content(frame: &mut Frame, app: &mut App, area: Rect) {
@@ -158,4 +173,21 @@ fn draw_preview_buttons(frame: &mut Frame, app: &mut App, area: Rect) {
         .alignment(Alignment::Center)
         .block(Block::default().borders(Borders::ALL));
     frame.render_widget(cancel_button, buttons[3]);
+}
+
+fn draw_error_message(frame: &mut Frame, app: &mut App, area: Rect) {
+    if let Some(error_msg) = app.get_error_message() {
+        let error_block = Block::default()
+            .title("错误提示")
+            .borders(Borders::ALL)
+            .border_style(Style::default().fg(Color::Red));
+        
+        let error_text = Paragraph::new(error_msg.as_str())
+            .style(Style::default().fg(Color::Red).add_modifier(Modifier::BOLD))
+            .block(error_block)
+            .alignment(Alignment::Center)
+            .wrap(Wrap { trim: true });
+        
+        frame.render_widget(error_text, area);
+    }
 }

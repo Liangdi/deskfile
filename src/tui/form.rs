@@ -9,14 +9,21 @@ use ratatui::{
 use super::app::App;
 
 pub fn draw_form(frame: &mut Frame, app: &mut App) {
+    let mut constraints = vec![
+        Constraint::Length(3),    // 标题
+        Constraint::Min(0),       // 表单内容
+        Constraint::Length(3),    // 底部提示
+    ];
+
+    // 如果有错误信息，添加错误显示区域
+    if app.has_error() {
+        constraints.insert(2, Constraint::Length(3)); // 在表单内容和底部提示之间插入错误显示
+    }
+
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .margin(1)
-        .constraints([
-            Constraint::Length(3),
-            Constraint::Min(0),
-            Constraint::Length(3),
-        ])
+        .constraints(constraints)
         .split(frame.size());
 
     // 标题
@@ -38,12 +45,20 @@ pub fn draw_form(frame: &mut Frame, app: &mut App) {
     draw_basic_info(frame, app, form_chunks[0]);
     draw_form_buttons(frame, app, form_chunks[1]);
 
+    let mut current_index = 2;
+    
+    // 错误信息显示
+    if app.has_error() {
+        draw_error_message(frame, app, chunks[current_index]);
+        current_index += 1;
+    }
+
     // 底部提示
     let help_text = "F1: 帮助  Tab: 切换字段  Ctrl+S: 保存  Esc: 返回主菜单";
     let help = Paragraph::new(help_text)
         .style(Style::default().fg(Color::Gray))
         .alignment(Alignment::Center);
-    frame.render_widget(help, chunks[2]);
+    frame.render_widget(help, chunks[current_index]);
 }
 
 fn draw_basic_info(frame: &mut Frame, app: &mut App, area: Rect) {
@@ -280,4 +295,21 @@ fn draw_form_buttons(frame: &mut Frame, app: &mut App, area: Rect) {
         .alignment(Alignment::Center)
         .block(Block::default().borders(Borders::ALL));
     frame.render_widget(cancel_button, buttons[3]);
+}
+
+fn draw_error_message(frame: &mut Frame, app: &mut App, area: Rect) {
+    if let Some(error_msg) = app.get_error_message() {
+        let error_block = Block::default()
+            .title("错误提示")
+            .borders(Borders::ALL)
+            .border_style(Style::default().fg(Color::Red));
+        
+        let error_text = Paragraph::new(error_msg.as_str())
+            .style(Style::default().fg(Color::Red).add_modifier(Modifier::BOLD))
+            .block(error_block)
+            .alignment(Alignment::Center)
+            .wrap(ratatui::widgets::Wrap { trim: true });
+        
+        frame.render_widget(error_text, area);
+    }
 }
