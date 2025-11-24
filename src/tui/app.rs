@@ -65,12 +65,12 @@ impl App {
 
     // 主菜单相关方法
     pub fn main_menu_next(&mut self) {
-        self.main_menu_selected = (self.main_menu_selected + 1) % 5; // 5个菜单项
+        self.main_menu_selected = (self.main_menu_selected + 1) % 3; // 3个菜单项
     }
 
     pub fn main_menu_previous(&mut self) {
         if self.main_menu_selected == 0 {
-            self.main_menu_selected = 4;
+            self.main_menu_selected = 2;
         } else {
             self.main_menu_selected -= 1;
         }
@@ -90,21 +90,11 @@ impl App {
                 self.form_field_index = 0;
             }
             1 => {
-                // 编辑现有的 .desktop 文件
-                // TODO: 实现文件选择器
-                tracing::info!("编辑现有文件功能待实现");
-            }
-            2 => {
-                // 使用模板创建
-                // TODO: 实现模板选择
-                tracing::info!("模板功能待实现");
-            }
-            3 => {
                 // 查看帮助
                 self.show_help = true;
                 self.current_screen = AppState::Help;
             }
-            4 => {
+            2 => {
                 // 退出
                 std::process::exit(0);
             }

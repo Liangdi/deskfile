@@ -29,8 +29,6 @@ pub fn draw_main_menu(frame: &mut Frame, app: &mut App) {
     // 主菜单内容
     let menu_items = vec![
         "创建新的 .desktop 文件",
-        "编辑现有的 .desktop 文件",
-        "使用模板创建",
         "查看帮助",
         "退出",
     ];
