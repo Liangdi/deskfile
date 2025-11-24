@@ -1,0 +1,283 @@
+use ratatui::{
+    layout::{Alignment, Constraint, Direction, Layout, Rect},
+    style::{Color, Modifier, Style},
+    text::{Line, Span},
+    widgets::{Block, Borders, Paragraph},
+    Frame,
+};
+
+use super::app::App;
+
+pub fn draw_form(frame: &mut Frame, app: &mut App) {
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .margin(1)
+        .constraints([
+            Constraint::Length(3),
+            Constraint::Min(0),
+            Constraint::Length(3),
+        ])
+        .split(frame.size());
+
+    // 标题
+    let title = Paragraph::new("创建 .desktop 文件")
+        .style(Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD))
+        .alignment(Alignment::Center)
+        .block(Block::default().borders(Borders::BOTTOM));
+    frame.render_widget(title, chunks[0]);
+
+    // 表单内容
+    let form_chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(12), // 基本信息区域
+            Constraint::Length(4),  // 按钮区域
+        ])
+        .split(chunks[1]);
+
+    draw_basic_info(frame, app, form_chunks[0]);
+    draw_form_buttons(frame, app, form_chunks[1]);
+
+    // 底部提示
+    let help_text = "F1: 帮助  Tab: 切换字段  Ctrl+S: 保存  Esc: 返回主菜单";
+    let help = Paragraph::new(help_text)
+        .style(Style::default().fg(Color::Gray))
+        .alignment(Alignment::Center);
+    frame.render_widget(help, chunks[2]);
+}
+
+fn draw_basic_info(frame: &mut Frame, app: &mut App, area: Rect) {
+    let block = Block::default()
+        .title("基本信息")
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(Color::White));
+
+    let inner_area = block.inner(area);
+    frame.render_widget(block, area);
+
+    let fields = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(2), // 应用程序名称
+            Constraint::Length(2), // 可执行文件
+            Constraint::Length(2), // 图标文件
+            Constraint::Length(2), // 应用程序类型
+            Constraint::Length(2), // 描述
+        ])
+        .split(inner_area);
+
+    // 应用程序名称
+    let name_style = if app.form_field_index == 0 {
+        Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
+    } else {
+        Style::default().fg(Color::White)
+    };
+    let name_label = Paragraph::new("应用程序名称:")
+        .style(name_style);
+    frame.render_widget(name_label, fields[0]);
+
+    let name_input = Paragraph::new(app.desktop_file.name.as_str())
+        .style(if app.form_field_index == 0 {
+            Style::default().fg(Color::Yellow).bg(Color::DarkGray)
+        } else {
+            Style::default().fg(Color::White)
+        })
+        .block(Block::default().borders(Borders::ALL));
+    
+    let name_input_area = Rect {
+        x: fields[0].x + 15,
+        y: fields[0].y,
+        width: fields[0].width - 15,
+        height: fields[0].height,
+    };
+    frame.render_widget(name_input, name_input_area);
+
+    // 可执行文件
+    let exec_style = if app.form_field_index == 1 {
+        Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
+    } else {
+        Style::default().fg(Color::White)
+    };
+    let exec_label = Paragraph::new("可执行文件:")
+        .style(exec_style);
+    frame.render_widget(exec_label, fields[1]);
+
+    let exec_input = Paragraph::new(app.desktop_file.exec.as_str())
+        .style(if app.form_field_index == 1 {
+            Style::default().fg(Color::Yellow).bg(Color::DarkGray)
+        } else {
+            Style::default().fg(Color::White)
+        })
+        .block(Block::default().borders(Borders::ALL));
+    
+    let exec_input_area = Rect {
+        x: fields[1].x + 15,
+        y: fields[1].y,
+        width: fields[1].width - 18, // 为 📁 按钮留出空间
+        height: fields[1].height,
+    };
+    frame.render_widget(exec_input, exec_input_area);
+
+    // 📁 按钮
+    let folder_button = Paragraph::new("📁")
+        .style(Style::default().fg(Color::Cyan))
+        .alignment(Alignment::Center);
+    let folder_button_area = Rect {
+        x: exec_input_area.x + exec_input_area.width + 1,
+        y: exec_input_area.y,
+        width: 3,
+        height: exec_input_area.height,
+    };
+    frame.render_widget(folder_button, folder_button_area);
+
+    // 图标文件
+    let icon_style = if app.form_field_index == 2 {
+        Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
+    } else {
+        Style::default().fg(Color::White)
+    };
+    let icon_label = Paragraph::new("图标文件:")
+        .style(icon_style);
+    frame.render_widget(icon_label, fields[2]);
+
+    let icon_input = Paragraph::new(app.desktop_file.icon.as_str())
+        .style(if app.form_field_index == 2 {
+            Style::default().fg(Color::Yellow).bg(Color::DarkGray)
+        } else {
+            Style::default().fg(Color::White)
+        })
+        .block(Block::default().borders(Borders::ALL));
+    
+    let icon_input_area = Rect {
+        x: fields[2].x + 15,
+        y: fields[2].y,
+        width: fields[2].width - 18,
+        height: fields[2].height,
+    };
+    frame.render_widget(icon_input, icon_input_area);
+
+    // 📁 按钮
+    let icon_folder_button = Paragraph::new("📁")
+        .style(Style::default().fg(Color::Cyan))
+        .alignment(Alignment::Center);
+    let icon_folder_button_area = Rect {
+        x: icon_input_area.x + icon_input_area.width + 1,
+        y: icon_input_area.y,
+        width: 3,
+        height: icon_input_area.height,
+    };
+    frame.render_widget(icon_folder_button, icon_folder_button_area);
+
+    // 应用程序类型
+    let type_style = if app.form_field_index == 3 {
+        Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
+    } else {
+        Style::default().fg(Color::White)
+    };
+    let type_label = Paragraph::new("应用程序类型:")
+        .style(type_style);
+    frame.render_widget(type_label, fields[3]);
+
+    let type_input = Paragraph::new(app.desktop_file.type_.as_str())
+        .style(if app.form_field_index == 3 {
+            Style::default().fg(Color::Yellow).bg(Color::DarkGray)
+        } else {
+            Style::default().fg(Color::White)
+        })
+        .block(Block::default().borders(Borders::ALL));
+    
+    let type_input_area = Rect {
+        x: fields[3].x + 15,
+        y: fields[3].y,
+        width: fields[3].width - 18,
+        height: fields[3].height,
+    };
+    frame.render_widget(type_input, type_input_area);
+
+    // ▼ 下拉按钮
+    let dropdown_button = Paragraph::new("▼")
+        .style(Style::default().fg(Color::Cyan))
+        .alignment(Alignment::Center);
+    let dropdown_button_area = Rect {
+        x: type_input_area.x + type_input_area.width + 1,
+        y: type_input_area.y,
+        width: 3,
+        height: type_input_area.height,
+    };
+    frame.render_widget(dropdown_button, dropdown_button_area);
+
+    // 描述
+    let comment_style = if app.form_field_index == 4 {
+        Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
+    } else {
+        Style::default().fg(Color::White)
+    };
+    let comment_label = Paragraph::new("描述:")
+        .style(comment_style);
+    frame.render_widget(comment_label, fields[4]);
+
+    let comment_text = app.desktop_file.comment.as_deref().unwrap_or("");
+    let comment_input = Paragraph::new(comment_text)
+        .style(if app.form_field_index == 4 {
+            Style::default().fg(Color::Yellow).bg(Color::DarkGray)
+        } else {
+            Style::default().fg(Color::White)
+        })
+        .block(Block::default().borders(Borders::ALL));
+    
+    let comment_input_area = Rect {
+        x: fields[4].x + 15,
+        y: fields[4].y,
+        width: fields[4].width - 15,
+        height: fields[4].height,
+    };
+    frame.render_widget(comment_input, comment_input_area);
+}
+
+fn draw_form_buttons(frame: &mut Frame, app: &mut App, area: Rect) {
+    let buttons = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([
+            Constraint::Percentage(25),
+            Constraint::Percentage(25),
+            Constraint::Percentage(25),
+            Constraint::Percentage(25),
+        ])
+        .split(area);
+
+    let button_style = |selected: bool| -> Style {
+        if selected {
+            Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD).bg(Color::DarkGray)
+        } else {
+            Style::default().fg(Color::White)
+        }
+    };
+
+    // 上一步按钮（不可用，因为是第一个界面）
+    let prev_button = Paragraph::new("上一步")
+        .style(Style::default().fg(Color::DarkGray))
+        .alignment(Alignment::Center)
+        .block(Block::default().borders(Borders::ALL));
+    frame.render_widget(prev_button, buttons[0]);
+
+    // 下一步按钮
+    let next_button = Paragraph::new("下一步")
+        .style(button_style(false))
+        .alignment(Alignment::Center)
+        .block(Block::default().borders(Borders::ALL));
+    frame.render_widget(next_button, buttons[1]);
+
+    // 预览按钮
+    let preview_button = Paragraph::new("预览")
+        .style(button_style(false))
+        .alignment(Alignment::Center)
+        .block(Block::default().borders(Borders::ALL));
+    frame.render_widget(preview_button, buttons[2]);
+
+    // 取消按钮
+    let cancel_button = Paragraph::new("取消")
+        .style(button_style(false))
+        .alignment(Alignment::Center)
+        .block(Block::default().borders(Borders::ALL));
+    frame.render_widget(cancel_button, buttons[3]);
+}

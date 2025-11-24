@@ -3,6 +3,7 @@ mod error;
 mod generator;
 mod utils;
 mod validator;
+mod tui;
 
 use anyhow::Result;
 use clap::Parser;
@@ -22,6 +23,18 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
 
     match cli.command {
+        Commands::Tui => {
+            info!("Starting TUI mode");
+            match tui::run_tui() {
+                Ok(_) => {
+                    info!("TUI mode completed successfully");
+                }
+                Err(e) => {
+                    error!("TUI mode failed: {}", e);
+                    return Err(e);
+                }
+            }
+        }
         Commands::Create {
             name,
             exec,

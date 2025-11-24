@@ -1,0 +1,124 @@
+pub mod app;
+pub mod main_menu;
+pub mod form;
+pub mod advanced;
+pub mod preview;
+pub mod components;
+pub mod config;
+pub mod templates;
+#[cfg(test)]
+mod tests;
+
+use anyhow::Result;
+use crossterm::{
+    event::{self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode},
+    execute,
+    terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
+};
+use ratatui::{
+    backend::{Backend, CrosstermBackend},
+    Terminal,
+};
+use std::io;
+
+pub use app::{App, AppState};
+
+/// 初始化 TUI 终端
+pub fn init_terminal() -> Result<Terminal<CrosstermBackend<io::Stdout>>> {
+    enable_raw_mode()?;
+    let mut stdout = io::stdout();
+    execute!(stdout, EnterAlternateScreen, EnableMouseCapture)?;
+    let backend = CrosstermBackend::new(stdout);
+    let terminal = Terminal::new(backend)?;
+    Ok(terminal)
+}
+
+/// 恢复终端
+pub fn restore_terminal(
+    terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
+) -> Result<()> {
+    disable_raw_mode()?;
+    execute!(
+        terminal.backend_mut(),
+        LeaveAlternateScreen,
+        DisableMouseCapture
+    )?;
+    terminal.show_cursor()?;
+    Ok(())
+}
+
+/// 运行 TUI 应用
+pub fn run_tui() -> Result<()> {
+    let mut terminal = init_terminal()?;
+    let mut app = App::new();
+    let result = run_app(&mut terminal, &mut app);
+    restore_terminal(&mut terminal)?;
+    result
+}
+
+/// 运行 TUI 应用主循环
+fn run_app<B: Backend>(terminal: &mut Terminal<B>, app: &mut App) -> Result<()>
+where
+    B::Error: std::error::Error + Send + Sync + 'static,
+{
+    loop {
+        terminal.draw(|f| app.draw(f))?;
+
+        if let Event::Key(key) = event::read()? {
+            match app.current_screen {
+                AppState::MainMenu => {
+                    match key.code {
+                        KeyCode::Char('q') | KeyCode::Esc => return Ok(()),
+                        KeyCode::Enter => {
+                            app.handle_main_menu_selection()?;
+                        }
+                        KeyCode::Up => app.main_menu_previous(),
+                        KeyCode::Down => app.main_menu_next(),
+                        _ => {}
+                    }
+                }
+                AppState::Form => {
+                    match key.code {
+                        KeyCode::Esc => app.return_to_main_menu(),
+                        KeyCode::Tab => app.form_next_field(),
+                        KeyCode::BackTab => app.form_previous_field(),
+                        KeyCode::Enter => app.handle_form_action()?,
+                        KeyCode::Char('s') if key.modifiers.contains(event::KeyModifiers::CONTROL) => {
+                            app.save_desktop_file()?;
+                        }
+                        KeyCode::F(1) => app.show_help(),
+                        _ => app.handle_form_input(key.code),
+                    }
+                }
+                AppState::Advanced => {
+                    match key.code {
+                        KeyCode::Esc => app.return_to_form(),
+                        KeyCode::Tab => app.advanced_next_field(),
+                        KeyCode::BackTab => app.advanced_previous_field(),
+                        KeyCode::Enter => app.handle_advanced_action()?,
+                        KeyCode::Char('s') if key.modifiers.contains(event::KeyModifiers::CONTROL) => {
+                            app.save_desktop_file()?;
+                        }
+                        _ => app.handle_advanced_input(key.code),
+                    }
+                }
+                AppState::Preview => {
+                    match key.code {
+                        KeyCode::Esc => app.return_to_form(),
+                        KeyCode::Char('s') if key.modifiers.contains(event::KeyModifiers::CONTROL) => {
+                            app.save_desktop_file()?;
+                        }
+                        KeyCode::Enter => app.confirm_save()?,
+                        _ => {}
+                    }
+                }
+                AppState::Help => {
+                    match key.code {
+                        KeyCode::Esc | KeyCode::Char('q') => app.close_help(),
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
+}

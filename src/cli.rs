@@ -36,6 +36,9 @@ impl From<ShellType> for Shell {
 
 #[derive(Subcommand)]
 pub enum Commands {
+    /// Launch the interactive TUI mode
+    Tui,
+    
     /// Create a new .desktop file
     Create {
         /// Application name (required)
@@ -121,6 +124,7 @@ impl Commands {
     }
     pub fn get_output_path(&self, name: &str) -> PathBuf {
         match self {
+            Commands::Tui => PathBuf::new(),
             Commands::Create { output, .. } => {
                 output.clone().unwrap_or_else(|| PathBuf::from(format!("{}.desktop", name)))
             }
