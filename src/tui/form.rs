@@ -183,43 +183,30 @@ fn draw_basic_info(frame: &mut Frame, app: &mut App, area: Rect) {
     };
     frame.render_widget(icon_folder_button, icon_folder_button_area);
 
-    // 应用程序类型
-    let type_style = if app.form_field_index == 3 {
-        Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
-    } else {
-        Style::default().fg(Color::White)
-    };
-    let type_label = Paragraph::new("应用程序类型:")
-        .style(type_style);
-    frame.render_widget(type_label, fields[3]);
-
-    let type_input = Paragraph::new(app.desktop_file.type_.as_str())
-        .style(if app.form_field_index == 3 {
-            Style::default().fg(Color::Yellow).bg(Color::DarkGray)
-        } else {
-            Style::default().fg(Color::White)
-        })
-        .block(Block::default().borders(Borders::ALL));
-    
-    let type_input_area = Rect {
-        x: fields[3].x + 15,
+    // 应用程序类型选择器
+    app.type_selector.set_focus(app.form_field_index == 3);
+    let type_area = Rect {
+        x: fields[3].x,
         y: fields[3].y,
-        width: fields[3].width - 18,
+        width: fields[3].width,
         height: fields[3].height,
     };
-    frame.render_widget(type_input, type_input_area);
-
-    // ▼ 下拉按钮
-    let dropdown_button = Paragraph::new("▼")
-        .style(Style::default().fg(Color::Cyan))
-        .alignment(Alignment::Center);
-    let dropdown_button_area = Rect {
-        x: type_input_area.x + type_input_area.width + 1,
-        y: type_input_area.y,
-        width: 3,
-        height: type_input_area.height,
-    };
-    frame.render_widget(dropdown_button, dropdown_button_area);
+    
+    // 渲染类型选择器
+    app.type_selector.render(frame, type_area);
+    
+    // 如果下拉列表展开，确保它不会被其他界面元素遮挡
+    if app.type_selector.expanded {
+        // 计算下拉列表区域，确保在可见范围内
+        let dropdown_height = app.type_selector.options.len().min(5) as u16 + 2;
+        let available_height = frame.area().height - type_area.y - type_area.height;
+        let actual_dropdown_height = dropdown_height.min(available_height);
+        
+        if actual_dropdown_height < dropdown_height {
+            // 如果空间不足，调整渲染位置
+            tracing::debug!("Dropdown list height adjusted to fit screen: {} -> {}", dropdown_height, actual_dropdown_height);
+        }
+    }
 
     // 描述
     let comment_style = if app.form_field_index == 4 {

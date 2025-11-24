@@ -2,7 +2,7 @@ use anyhow::Result;
 use crate::generator::{DesktopFile, DesktopFileGenerator};
 use crate::validator::DesktopFileValidator;
 use crate::utils;
-use crate::tui::components::FileBrowser;
+use crate::tui::components::{FileBrowser, SelectField};
 use std::path::PathBuf;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -29,6 +29,7 @@ pub struct App {
     pub show_error: bool,
     pub file_browser: Option<FileBrowser>,
     pub file_browser_target: FileBrowserTarget,
+    pub type_selector: SelectField,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -40,6 +41,16 @@ pub enum FileBrowserTarget {
 
 impl App {
     pub fn new() -> Self {
+        let mut type_selector = SelectField::new(
+            "应用程序类型:".to_string(),
+            vec![
+                "Application".to_string(),
+                "Link".to_string(),
+                "Directory".to_string(),
+            ],
+        );
+        type_selector.set_selected(0); // 默认选择 Application
+        
         Self {
             current_screen: AppState::MainMenu,
             main_menu_selected: 0,
@@ -57,6 +68,7 @@ impl App {
             show_error: false,
             file_browser: None,
             file_browser_target: FileBrowserTarget::Executable,
+            type_selector,
         }
     }
 
@@ -127,14 +139,38 @@ impl App {
 
     // 表单相关方法
     pub fn form_next_field(&mut self) {
+        // 清除当前字段的特殊状态
+        if self.form_field_index == 3 {
+            // 如果是类型字段，收起下拉列表
+            self.type_selector.set_focus(false);
+        }
+        
         self.form_field_index = (self.form_field_index + 1) % 5; // 5个基本字段
+        
+        // 设置新字段的特殊状态
+        if self.form_field_index == 3 {
+            // 如果是类型字段，设置焦点但不展开
+            self.type_selector.set_focus(true);
+        }
     }
 
     pub fn form_previous_field(&mut self) {
+        // 清除当前字段的特殊状态
+        if self.form_field_index == 3 {
+            // 如果是类型字段，收起下拉列表
+            self.type_selector.set_focus(false);
+        }
+        
         if self.form_field_index == 0 {
             self.form_field_index = 4;
         } else {
             self.form_field_index -= 1;
+        }
+        
+        // 设置新字段的特殊状态
+        if self.form_field_index == 3 {
+            // 如果是类型字段，设置焦点但不展开
+            self.type_selector.set_focus(true);
         }
     }
 
@@ -187,13 +223,27 @@ impl App {
 
     pub fn handle_type_input(&mut self, key: crossterm::event::KeyCode) {
         match key {
-            crossterm::event::KeyCode::Char(c) => {
-                self.desktop_file.type_.push(c);
+            crossterm::event::KeyCode::Up => {
+                self.type_selector.previous_option();
+                self.update_desktop_file_type();
             }
-            crossterm::event::KeyCode::Backspace => {
-                self.desktop_file.type_.pop();
+            crossterm::event::KeyCode::Down => {
+                self.type_selector.next_option();
+                self.update_desktop_file_type();
+            }
+            crossterm::event::KeyCode::Enter => {
+                self.type_selector.toggle_expanded();
+            }
+            crossterm::event::KeyCode::Left | crossterm::event::KeyCode::Right => {
+                self.type_selector.toggle_expanded();
             }
             _ => {}
+        }
+    }
+
+    fn update_desktop_file_type(&mut self) {
+        if let Some(selected_type) = self.type_selector.get_selected() {
+            self.desktop_file.type_ = selected_type.clone();
         }
     }
 
@@ -227,6 +277,10 @@ impl App {
             2 => {
                 // 图标文件路径，打开文件浏览器
                 self.open_file_browser(FileBrowserTarget::Icon);
+            }
+            3 => {
+                // 应用程序类型，展开/收起下拉列表
+                self.type_selector.toggle_expanded();
             }
             _ => {
                 // 跳转到高级选项
@@ -419,6 +473,9 @@ impl App {
             }
         };
 
+        // 同步类型选择器的值到desktop_file
+        self.update_desktop_file_type();
+        
         // 创建新的 desktop file
         let mut desktop_file = DesktopFile::new(
             self.desktop_file.name.clone(),

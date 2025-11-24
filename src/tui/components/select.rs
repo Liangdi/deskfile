@@ -6,6 +6,7 @@ use ratatui::{
     Frame,
 };
 
+#[derive(Debug, Clone)]
 pub struct SelectField {
     pub label: String,
     pub options: Vec<String>,
