@@ -16,6 +16,7 @@ anyhow = "1.0.93"
 thiserror = "2.0.3"
 serde = { version = "1.0.215", features = ["derive"] }
 clap_complete = "4.5.61"
+ratatui = "=0.30.0-beta.0"
 
 
 [profile.release]
