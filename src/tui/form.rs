@@ -6,7 +6,7 @@ use ratatui::{
     Frame,
 };
 
-use super::app::App;
+use super::app::{App, FormMode};
 
 pub fn draw_form(frame: &mut Frame, app: &mut App) {
     let mut constraints = vec![
@@ -54,7 +54,10 @@ pub fn draw_form(frame: &mut Frame, app: &mut App) {
     }
 
     // 底部提示
-    let help_text = "F1: 帮助  Tab: 切换字段  Ctrl+S: 保存  Esc: 返回主菜单";
+    let help_text = match app.form_mode {
+        FormMode::Navigation => "F1: 帮助  Tab: 切换字段  直接输入: 自动进入编辑  Enter: 特殊操作  Ctrl+S: 保存  Esc: 返回主菜单",
+        FormMode::Editing => "编辑模式: 直接输入  Enter: 完成编辑  Esc: 退出编辑",
+    };
     let help = Paragraph::new(help_text)
         .style(Style::default().fg(Color::Gray))
         .alignment(Alignment::Center);
@@ -82,8 +85,10 @@ fn draw_basic_info(frame: &mut Frame, app: &mut App, area: Rect) {
         .split(inner_area);
 
     // 应用程序名称
-    let name_style = if app.form_field_index == 0 {
+    let name_style = if app.form_field_index == 0 && app.form_mode == FormMode::Navigation {
         Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
+    } else if app.form_field_index == 0 && app.form_mode == FormMode::Editing {
+        Style::default().fg(Color::Green).add_modifier(Modifier::BOLD)
     } else {
         Style::default().fg(Color::White)
     };
@@ -92,7 +97,9 @@ fn draw_basic_info(frame: &mut Frame, app: &mut App, area: Rect) {
     frame.render_widget(name_label, fields[0]);
 
     let name_input = Paragraph::new(app.desktop_file.name.as_str())
-        .style(if app.form_field_index == 0 {
+        .style(if app.form_field_index == 0 && app.form_mode == FormMode::Editing {
+            Style::default().fg(Color::Green).bg(Color::DarkGray)
+        } else if app.form_field_index == 0 && app.form_mode == FormMode::Navigation {
             Style::default().fg(Color::Yellow).bg(Color::DarkGray)
         } else {
             Style::default().fg(Color::White)
@@ -108,7 +115,7 @@ fn draw_basic_info(frame: &mut Frame, app: &mut App, area: Rect) {
     frame.render_widget(name_input, name_input_area);
 
     // 可执行文件
-    let exec_style = if app.form_field_index == 1 {
+    let exec_style = if app.form_field_index == 1 && app.form_mode == FormMode::Navigation {
         Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
     } else {
         Style::default().fg(Color::White)
@@ -118,7 +125,9 @@ fn draw_basic_info(frame: &mut Frame, app: &mut App, area: Rect) {
     frame.render_widget(exec_label, fields[1]);
 
     let exec_input = Paragraph::new(app.desktop_file.exec.as_str())
-        .style(if app.form_field_index == 1 {
+        .style(if app.form_field_index == 1 && app.form_mode == FormMode::Editing {
+            Style::default().fg(Color::Green).bg(Color::DarkGray)
+        } else if app.form_field_index == 1 && app.form_mode == FormMode::Navigation {
             Style::default().fg(Color::Yellow).bg(Color::DarkGray)
         } else {
             Style::default().fg(Color::White)
@@ -146,7 +155,7 @@ fn draw_basic_info(frame: &mut Frame, app: &mut App, area: Rect) {
     frame.render_widget(folder_button, folder_button_area);
 
     // 图标文件
-    let icon_style = if app.form_field_index == 2 {
+    let icon_style = if app.form_field_index == 2 && app.form_mode == FormMode::Navigation {
         Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
     } else {
         Style::default().fg(Color::White)
@@ -156,7 +165,9 @@ fn draw_basic_info(frame: &mut Frame, app: &mut App, area: Rect) {
     frame.render_widget(icon_label, fields[2]);
 
     let icon_input = Paragraph::new(app.desktop_file.icon.as_str())
-        .style(if app.form_field_index == 2 {
+        .style(if app.form_field_index == 2 && app.form_mode == FormMode::Editing {
+            Style::default().fg(Color::Green).bg(Color::DarkGray)
+        } else if app.form_field_index == 2 && app.form_mode == FormMode::Navigation {
             Style::default().fg(Color::Yellow).bg(Color::DarkGray)
         } else {
             Style::default().fg(Color::White)
@@ -209,8 +220,10 @@ fn draw_basic_info(frame: &mut Frame, app: &mut App, area: Rect) {
     }
 
     // 描述
-    let comment_style = if app.form_field_index == 4 {
+    let comment_style = if app.form_field_index == 4 && app.form_mode == FormMode::Navigation {
         Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
+    } else if app.form_field_index == 4 && app.form_mode == FormMode::Editing {
+        Style::default().fg(Color::Green).add_modifier(Modifier::BOLD)
     } else {
         Style::default().fg(Color::White)
     };
@@ -220,7 +233,9 @@ fn draw_basic_info(frame: &mut Frame, app: &mut App, area: Rect) {
 
     let comment_text = app.desktop_file.comment.as_deref().unwrap_or("");
     let comment_input = Paragraph::new(comment_text)
-        .style(if app.form_field_index == 4 {
+        .style(if app.form_field_index == 4 && app.form_mode == FormMode::Editing {
+            Style::default().fg(Color::Green).bg(Color::DarkGray)
+        } else if app.form_field_index == 4 && app.form_mode == FormMode::Navigation {
             Style::default().fg(Color::Yellow).bg(Color::DarkGray)
         } else {
             Style::default().fg(Color::White)

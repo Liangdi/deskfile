@@ -15,6 +15,12 @@ pub enum AppState {
     FileBrowser,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub enum FormMode {
+    Navigation,
+    Editing,
+}
+
 #[derive(Debug, Clone)]
 pub struct App {
     pub current_screen: AppState,
@@ -30,6 +36,7 @@ pub struct App {
     pub file_browser: Option<FileBrowser>,
     pub file_browser_target: FileBrowserTarget,
     pub type_selector: SelectField,
+    pub form_mode: FormMode,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -69,6 +76,7 @@ impl App {
             file_browser: None,
             file_browser_target: FileBrowserTarget::Executable,
             type_selector,
+            form_mode: FormMode::Navigation,
         }
     }
 
@@ -139,6 +147,10 @@ impl App {
 
     // 表单相关方法
     pub fn form_next_field(&mut self) {
+        if self.form_mode != FormMode::Navigation {
+            return;
+        }
+        
         // 清除当前字段的特殊状态
         if self.form_field_index == 3 {
             // 如果是类型字段，收起下拉列表
@@ -155,6 +167,10 @@ impl App {
     }
 
     pub fn form_previous_field(&mut self) {
+        if self.form_mode != FormMode::Navigation {
+            return;
+        }
+        
         // 清除当前字段的特殊状态
         if self.form_field_index == 3 {
             // 如果是类型字段，收起下拉列表
@@ -174,14 +190,108 @@ impl App {
         }
     }
 
+    pub fn enter_edit_mode(&mut self) {
+        if self.form_mode == FormMode::Navigation {
+            // 特殊字段（文件浏览器、类型选择器）保持原有行为
+            match self.form_field_index {
+                1 | 2 => {
+                    // 可执行文件和图标文件字段，打开文件浏览器
+                    let target = if self.form_field_index == 1 {
+                        FileBrowserTarget::Executable
+                    } else {
+                        FileBrowserTarget::Icon
+                    };
+                    self.open_file_browser(target);
+                    return;
+                }
+                3 => {
+                    // 应用程序类型字段，展开/收起下拉列表
+                    self.type_selector.toggle_expanded();
+                    return;
+                }
+                _ => {
+                    // 普通文本字段，进入编辑模式
+                    self.form_mode = FormMode::Editing;
+                    tracing::debug!("进入编辑模式，字段索引: {}", self.form_field_index);
+                }
+            }
+        }
+    }
+
+    pub fn exit_edit_mode(&mut self) {
+        if self.form_mode == FormMode::Editing {
+            self.form_mode = FormMode::Navigation;
+            tracing::debug!("退出编辑模式");
+        }
+    }
+
     pub fn handle_form_input(&mut self, key: crossterm::event::KeyCode) {
-        match self.form_field_index {
-            0 => self.handle_name_input(key),
-            1 => self.handle_exec_input(key),
-            2 => self.handle_icon_input(key),
-            3 => self.handle_type_input(key),
-            4 => self.handle_comment_input(key),
-            _ => {}
+        match self.form_mode {
+            FormMode::Navigation => {
+                // 导航模式下，如果用户开始输入字符，自动进入编辑模式
+                match key {
+                    crossterm::event::KeyCode::Char(_c) => {
+                        // 对于普通文本字段，自动进入编辑模式并处理输入
+                        match self.form_field_index {
+                            0 | 4 => {
+                                // 应用程序名称和描述字段，自动进入编辑模式
+                                self.form_mode = FormMode::Editing;
+                                tracing::debug!("自动进入编辑模式，字段索引: {}", self.form_field_index);
+                                // 立即处理这个字符输入
+                                match self.form_field_index {
+                                    0 => self.handle_name_input(key),
+                                    4 => self.handle_comment_input(key),
+                                    _ => {}
+                                }
+                            }
+                            1 | 2 => {
+                                // 可执行文件和图标文件字段，打开文件浏览器（保持原有行为）
+                                // 不自动进入编辑模式，保持文件浏览器功能
+                            }
+                            3 => {
+                                // 类型选择器，在导航模式下也能处理方向键
+                                self.handle_type_input(key);
+                            }
+                            _ => {}
+                        }
+                    }
+                    crossterm::event::KeyCode::Backspace => {
+                        // 对于普通文本字段，Backspace也自动进入编辑模式
+                        match self.form_field_index {
+                            0 | 4 => {
+                                self.form_mode = FormMode::Editing;
+                                tracing::debug!("自动进入编辑模式（Backspace），字段索引: {}", self.form_field_index);
+                                // 立即处理这个退格输入
+                                match self.form_field_index {
+                                    0 => self.handle_name_input(key),
+                                    4 => self.handle_comment_input(key),
+                                    _ => {}
+                                }
+                            }
+                            _ => {
+                                // 其他字段忽略退格键
+                            }
+                        }
+                    }
+                    _ => {
+                        // 其他按键（如方向键）可以传递给具体的字段处理器
+                        match self.form_field_index {
+                            3 => self.handle_type_input(key), // 类型选择器在导航模式下也能处理方向键
+                            _ => {}
+                        }
+                    }
+                }
+            }
+            FormMode::Editing => {
+                // 编辑模式下处理字符输入
+                match self.form_field_index {
+                    0 => self.handle_name_input(key),
+                    1 => self.handle_exec_input(key),
+                    2 => self.handle_icon_input(key),
+                    4 => self.handle_comment_input(key),
+                    _ => {}
+                }
+            }
         }
     }
 
@@ -205,6 +315,10 @@ impl App {
             crossterm::event::KeyCode::Backspace => {
                 self.desktop_file.exec.pop();
             }
+            crossterm::event::KeyCode::Enter => {
+                // 在编辑模式下，Enter键可以退出编辑模式或打开文件浏览器
+                self.exit_edit_mode();
+            }
             _ => {}
         }
     }
@@ -216,6 +330,10 @@ impl App {
             }
             crossterm::event::KeyCode::Backspace => {
                 self.desktop_file.icon.pop();
+            }
+            crossterm::event::KeyCode::Enter => {
+                // 在编辑模式下，Enter键可以退出编辑模式或打开文件浏览器
+                self.exit_edit_mode();
             }
             _ => {}
         }
